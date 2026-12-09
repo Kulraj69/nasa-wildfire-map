@@ -1,0 +1,14 @@
+{
+ "source": "NASA EONET (saved)",
+ "events": 500,
+ "top": {
+  "Oregon": 72,
+  "Washington": 53,
+  "California": 37,
+  "Arizona": 31,
+  "Florida": 28,
+  "Texas": 27,
+  "Montana": 27,
+  "Nevada": 27
+ }
+}

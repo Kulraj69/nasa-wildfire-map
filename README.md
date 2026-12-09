@@ -1,5 +1,9 @@
 # NASA wildfire map
 
+**Live demo: https://kulraj69.github.io/nasa-wildfire-map/**
+
+The live page pulls open wildfire events from NASA EONET in your browser, with a map, filters, and a fires-near-me sort (location stays in the browser). It falls back to a saved snapshot if the feed is unreachable. `wildfire_map.py` still builds the offline map; the live app in `docs/index.html` replaces its output.
+
 Interactive Leaflet map (`docs/index.html`) of active wildfires from NASA open data.
 
 | Mode | Source | Needs |

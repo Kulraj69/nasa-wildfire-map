@@ -14,19 +14,29 @@ table{width:100%;border-collapse:collapse}th,td{padding:7px 8px;text-align:left;
 #status{font-size:13px;color:var(--mut)}.note{font-size:13px;color:var(--mut)}footer{max-width:1100px;margin:auto;padding:0 20px 30px;color:var(--mut);font-size:12px}
 #map{height:520px;border-radius:12px}.wrap{display:grid;grid-template-columns:2fr 1fr;gap:12px}@media(max-width:800px){.wrap{grid-template-columns:1fr}#map{height:380px}}
 #list{max-height:520px;overflow:auto;padding:0}#list div{padding:9px 12px;border-bottom:1px solid #222c52;cursor:pointer}#list div:hover{background:#1c2547}#list small{color:var(--mut)}</style></head><body>
-<header><h1>Wildfire Watch</h1><p class="sub">Open wildfires and prescribed burns reported to NASA EONET, on a live map.</p></header><main>
+<header><h1>Wildfire Watch</h1><p class="sub">Open wildfires and prescribed burns reported to NASA EONET, over a keyless satellite fire-temperature layer, on a live map.</p></header><main>
 <div class="card row">
 <label>Reported in the last<select id="days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label>
 <label>Type<select id="type"><option value="all">Wildfires and prescribed burns</option><option value="wild">Wildfires only</option><option value="rx">Prescribed burns only</option></select></label>
 <label>Search name or place<input id="q" placeholder="e.g. Oregon"></label>
-<button id="near">Fires near me</button><button id="go" class="alt">Refresh</button></div>
+<button id="near">Fires near me</button><button id="go" class="alt">Refresh</button><label style="flex-direction:row;align-items:center;gap:7px;color:var(--ink);font-size:14px"><input type="checkbox" id="gibs" checked style="width:16px;height:16px;accent-color:var(--acc)"> Satellite fire layer (no key)</label><label>Satellite<select id="gibsSat"><option value="East">GOES-East (Americas)</option><option value="West">GOES-West (Pacific)</option></select></label></div>
 <div id="status"></div><div class="stats" id="stats"></div>
 <div class="wrap"><div id="map"></div><div class="card" id="list"></div></div>
-<p class="note">Events come from NASA's Earth Observatory Natural Event Tracker (EONET), which collects reports from agencies such as IRWIN and InciWeb. This is not an emergency alert system and can lag official sources. For safety information follow your local fire authority. Your location is used only in your browser to sort the list and is never sent anywhere.</p>
-</main><footer>Data: NASA EONET v3. Source: <a href="https://github.com/Kulraj69/nasa-wildfire-map">github.com/Kulraj69/nasa-wildfire-map</a></footer>
+<p class="note" id="gibsState"></p>
+<p class="note">Events come from NASA's Earth Observatory Natural Event Tracker (EONET), which collects reports from agencies such as IRWIN and InciWeb. The satellite layer is NASA GIBS GOES ABI fire temperature, served as ordinary image tiles with no API key: it covers the Americas (GOES-East) or the Pacific (GOES-West), shows the latest image NASA has published, and marks hot pixels rather than individual fires, so it can miss small or short fires and can flag hot ground or industry. Neither source is an emergency alert system, and both can lag official sources. For safety information follow your local fire authority. Your location is used only in your browser to sort the list and is never sent anywhere.</p>
+</main><footer>Data: NASA EONET v3 and NASA GIBS (GOES ABI fire temperature, no key). Source: <a href="https://github.com/Kulraj69/nasa-wildfire-map">github.com/Kulraj69/nasa-wildfire-map</a></footer>
 <script>
 const $=id=>document.getElementById(id);const map=L.map('map').setView([39,-98],4);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap'}).addTo(map);
+map.createPane('gibsPane');map.getPane('gibsPane').style.zIndex=250;
+// Keyless satellite fire layer: NASA GIBS GOES ABI fire temperature, plain raster tiles, no API key.
+const gibsUrl=sat=>`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-${sat}_ABI_FireTemp/default/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png`;
+let gibs=null;
+function syncGibs(){if(gibs){map.removeLayer(gibs);gibs=null}if(!$('gibs').checked)return;
+gibs=L.tileLayer(gibsUrl($('gibsSat').value),{pane:'gibsPane',opacity:.72,maxNativeZoom:7,maxZoom:18,attribution:'Fire temperature: NASA GIBS (GOES ABI), no key'}).addTo(map);
+$('gibsState').textContent='Satellite layer on: '+$('gibsSat').selectedOptions[0].text+', latest image NASA has published. It shows fire temperature from a geostationary satellite, not a count of fires.';}
+if($('gibs').checked)syncGibs();
+$('gibs').addEventListener('change',syncGibs);$('gibsSat').addEventListener('change',syncGibs);
 let layer=L.layerGroup().addTo(map),EV=[],me=null,markers={};
 function norm(ev){const g=ev.geometry[ev.geometry.length-1];if(!g||g.type!=='Point')return null;const a=g.magnitudeUnit==='acres'?g.magnitudeValue:null;
 return{id:ev.id,title:ev.title,lon:g.coordinates[0],lat:g.coordinates[1],date:g.date,acres:a,rx:/prescribed|\bRX\b/i.test(ev.title),src:(ev.sources&&ev.sources[0]&&ev.sources[0].url)||ev.link}}

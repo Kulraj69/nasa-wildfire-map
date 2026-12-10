@@ -6,10 +6,13 @@ The live page pulls open wildfire events from NASA EONET in your browser, with a
 
 Interactive Leaflet map (`docs/index.html`) of active wildfires from NASA open data.
 
+With no key at all the live page still works: EONET events as markers, plus an optional keyless satellite layer (NASA GIBS GOES ABI fire temperature). That layer is ordinary image tiles, no key, but it marks hot pixels from a geostationary satellite rather than individual fires, it covers the Americas (GOES-East) or the Pacific (GOES-West), and large areas of it are empty when nothing is hot. A FIRMS detection list still needs `FIRMS_MAP_KEY`.
+
 | Mode | Source | Needs |
 |---|---|---|
 | Heatmap (preferred) | NASA FIRMS VIIRS SNPP near-real-time detections, nominal + high confidence, weighted by fire radiative power | free `FIRMS_MAP_KEY` |
 | Markers (fallback) | NASA EONET open wildfire events | nothing |
+| Satellite fire temperature (keyless) | NASA GIBS GOES ABI fire temperature tiles, in the live page | nothing |
 
 ## Run
 

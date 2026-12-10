@@ -2,7 +2,7 @@
 
 **Live demo: https://kulraj69.github.io/nasa-wildfire-map/**
 
-The live page pulls open wildfire events from NASA EONET in your browser, with a map, filters, and a fires-near-me sort (location stays in the browser). It falls back to a saved snapshot if the feed is unreachable. `wildfire_map.py` still builds the offline map; the live app in `docs/index.html` replaces its output.
+The live page is a static app in `docs/` for GitHub Pages. It pulls open wildfire events from NASA EONET in the browser, and VIIRS hotspots from the public NIFC feature service, with a map, a synchronized incident list, filters, a detail panel, and a summary strip. Location for “fires near me” stays in the browser. If EONET is unreachable it falls back to `docs/eonet_snapshot.json` and says so. Leaflet is stored under `docs/vendor/` so the page does not depend on a third-party script host. `wildfire_map.py` still builds an offline Folium map; its default `--out docs` overwrites `docs/index.html`, so write that map somewhere else (`--out build`) if you want to keep the live page.
 
 Interactive Leaflet map (`docs/index.html`) of active wildfires from NASA open data.
 
@@ -32,10 +32,10 @@ Latest-point dates range from 2026-06-17 to 2026-12-02.
 ## Tests
 
 ```bash
-pip install -r requirements-dev.txt && pytest     # 5 tests
+pip install -r requirements-dev.txt && pytest
 ```
 
-Covers point extraction (latest point, polygons skipped), FIRMS confidence filter, hotspot ranking, region counts, and an offline end-to-end run on the saved real payload.
+Covers point extraction (latest point, polygons skipped), FIRMS confidence filter, hotspot ranking, region counts, an offline end-to-end run on the saved real payload, the keyless VIIRS layer, and the live page contract (relative assets, required source strings, no embedded keys).
 
 ## Caveats
 

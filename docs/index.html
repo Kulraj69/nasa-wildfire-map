@@ -1,74 +1,217 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wildfire Watch: active fires near you</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<style>:root{--bg:#0b1020;--card:#141b34;--ink:#e8ecf8;--mut:#9aa6c7;--acc:#5ab0ff;--warn:#ff9d4d;--bad:#ff5d6c;--ok:#4ad295}
-*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-a{color:var(--acc)}header{padding:22px 20px 8px;max-width:1100px;margin:auto}h1{margin:0 0 4px;font-size:26px}p.sub{margin:0;color:var(--mut)}
-main{max-width:1100px;margin:auto;padding:8px 20px 40px}.card{background:var(--card);border-radius:12px;padding:14px 16px;margin:12px 0}
-.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:3px}
-input,select,button{font:inherit;padding:7px 9px;border-radius:8px;border:1px solid #2a3560;background:#0e1530;color:var(--ink)}
-button{background:var(--acc);color:#04101f;border:0;font-weight:600;cursor:pointer}button.alt{background:#222c52;color:var(--ink)}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.stat b{display:block;font-size:22px}.stat span{color:var(--mut);font-size:12px}
-table{width:100%;border-collapse:collapse}th,td{padding:7px 8px;text-align:left;border-bottom:1px solid #222c52;font-size:14px}th{color:var(--mut);font-weight:600;cursor:pointer}
-.tag{padding:2px 7px;border-radius:99px;font-size:12px;background:#222c52}.tag.h{background:#5a2330;color:#ffb3bb}.bar{height:8px;border-radius:4px;background:var(--acc);min-width:2px}
-#status{font-size:13px;color:var(--mut)}.note{font-size:13px;color:var(--mut)}footer{max-width:1100px;margin:auto;padding:0 20px 30px;color:var(--mut);font-size:12px}
-#map{height:520px;border-radius:12px}.wrap{display:grid;grid-template-columns:2fr 1fr;gap:12px}@media(max-width:800px){.wrap{grid-template-columns:1fr}#map{height:380px}}
-#list{max-height:520px;overflow:auto;padding:0}#list div{padding:9px 12px;border-bottom:1px solid #222c52;cursor:pointer}#list div:hover{background:#1c2547}#list small{color:var(--mut)}</style></head><body>
-<header><h1>Wildfire Watch</h1><p class="sub">Live VIIRS satellite fire detections and NASA EONET events on one map, no API key.</p></header><main>
-<div class="card row">
-<label>Reported in the last<select id="days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label>
-<label>Type<select id="type"><option value="all">Wildfires and prescribed burns</option><option value="wild">Wildfires only</option><option value="rx">Prescribed burns only</option></select></label>
-<label>Search name or place<input id="q" placeholder="e.g. Oregon"></label>
-<button id="near">Fires near me</button><button id="go" class="alt">Refresh</button><label style="flex-direction:row;align-items:center;gap:7px;color:var(--ink);font-size:14px"><input type="checkbox" id="hot" checked style="width:16px;height:16px;accent-color:var(--acc)"> Satellite detections (no key)</label><label>Detections<select id="hotAge"><option value="6">Last 6 hours</option><option value="24" selected>Last 24 hours</option><option value="72">Last 3 days</option></select></label></div>
-<div id="status"></div><div class="stats" id="stats"></div>
-<div class="wrap"><div id="map"></div><div class="card" id="list"></div></div>
-<p class="note" id="hotState"></p>
-<p class="note">Orange and red dots are individual VIIRS satellite fire detections from NASA FIRMS near-real-time data, published by the National Interagency Fire Center as a public ArcGIS service: no API key, no server, queried straight from your browser for the area in view. Each dot carries its detection time, confidence and fire radiative power. Detections are hot pixels, not confirmed fires: they can include industry, flares and hot ground, and a single fire can produce many dots. Green and red circles are NASA EONET events, which collect agency reports such as IRWIN and InciWeb. Neither source is an emergency alert system, and both can lag official sources. For safety information follow your local fire authority. Your location is used only in your browser to sort the list and is never sent anywhere.</p>
-</main><footer>Data: NASA EONET v3 and NASA FIRMS VIIRS near-real-time detections (via the public NIFC ArcGIS service). No API key used. Source: <a href="https://github.com/Kulraj69/nasa-wildfire-map">github.com/Kulraj69/nasa-wildfire-map</a></footer>
-<script>
-const $=id=>document.getElementById(id);const map=L.map('map').setView([39,-98],4);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap'}).addTo(map);
-map.createPane('hotPane');map.getPane('hotPane').style.zIndex=390;
-// Keyless satellite fire detections: NASA FIRMS VIIRS near-real-time hotspots, published as a
-// public ArcGIS feature service by the National Interagency Fire Center. No API key, CORS open.
-const FIRMS_Q='https://services9.arcgis.com/RHVPKKiFTONKtxq3/arcgis/rest/services/Satellite_VIIRS_Thermal_Hotspots_and_Fire_Activity/FeatureServer/0/query';
-const hotLayer=L.layerGroup().addTo(map);let hotTimer=null,hotBusy=false;
-const HOT_COLOR={high:'#ff3b3b',nominal:'#ff9d4d',low:'#ffd166'};
-function hotPopup(p){const t=p.esritimeutc?new Date(p.esritimeutc):null;const when=t?t.toLocaleString():`${p.hours_old} h old`;
-return `<b>VIIRS fire detection</b><br>${when}${t?` (${p.hours_old} h old)`:''}<br>Confidence ${p.confidence||'n/a'}${p.frp!=null?` · FRP ${p.frp} MW`:''}${p.satellite?` · ${p.satellite}`:''}${p.daynight?` · ${p.daynight==='D'?'day':'night'}`:''}`}
-async function loadHot(){if(!$('hot').checked){hotLayer.clearLayers();$('hotState').textContent='Satellite detections off.';return}
-if(hotBusy)return;hotBusy=true;const b=map.getBounds();const age=Number($('hotAge').value);
-const p=new URLSearchParams({f:'geojson',where:`hours_old <= ${age}`,outFields:'latitude,longitude,acq_date,acq_time,esritimeutc,confidence,frp,satellite,daynight,hours_old',geometry:b.toBBoxString(),geometryType:'esriGeometryEnvelope',inSR:'4326',outSR:'4326',spatialRel:'esriSpatialRelIntersects',resultRecordCount:'2000',orderByFields:'hours_old ASC'});
-$('hotState').textContent='Loading satellite detections for this view...';
-try{const r=await fetch(`${FIRMS_Q}?${p}`);if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();
-if(j.error)throw Error(j.error.message||'service error');
-const feats=(j.features||[]).filter(f=>f.geometry&&f.geometry.coordinates);hotLayer.clearLayers();
-let newest=null;feats.forEach(f=>{const [lon,lat]=f.geometry.coordinates,q=f.properties;const rad=Math.max(2.5,Math.min(9,2.5+Math.log10((q.frp||1)+1)*3));
-L.circleMarker([lat,lon],{pane:'hotPane',radius:rad,color:HOT_COLOR[q.confidence]||'#ff9d4d',weight:1,fillColor:HOT_COLOR[q.confidence]||'#ff9d4d',fillOpacity:.75}).bindPopup(hotPopup(q)).addTo(hotLayer);
-if(q.hours_old!=null&&(newest===null||q.hours_old<newest))newest=q.hours_old});
-const more=(j.exceededTransferLimit||feats.length>=2000)?' (showing the first 2,000 in view; zoom in for the rest)':'';
-$('hotState').innerHTML=feats.length?`<b>${feats.length.toLocaleString()}</b> VIIRS fire detections in view, last ${age} h${newest!=null?`, newest ${newest} h old`:''}${more}. Source: NASA FIRMS near-real-time, published by NIFC as a public ArcGIS service, no key.`:'No VIIRS detections in view for the last '+age+' h.';
-}catch(e){hotLayer.clearLayers();$('hotState').innerHTML='<b style="color:var(--warn)">Satellite detections unavailable right now</b> ('+String(e.message||e)+'). The EONET events below still work.'}
-finally{hotBusy=false}}
-function queueHot(){clearTimeout(hotTimer);hotTimer=setTimeout(loadHot,600)}
-map.on('moveend',queueHot);$('hot').addEventListener('change',loadHot);$('hotAge').addEventListener('change',loadHot);
-loadHot();
-let layer=L.layerGroup().addTo(map),EV=[],me=null,markers={};
-function norm(ev){const g=ev.geometry[ev.geometry.length-1];if(!g||g.type!=='Point')return null;const a=g.magnitudeUnit==='acres'?g.magnitudeValue:null;
-return{id:ev.id,title:ev.title,lon:g.coordinates[0],lat:g.coordinates[1],date:g.date,acres:a,rx:/prescribed|\bRX\b/i.test(ev.title),src:(ev.sources&&ev.sources[0]&&ev.sources[0].url)||ev.link}}
-async function load(){$('status').textContent='Loading from NASA EONET...';const d=$('days').value;let live=true;let j;
-try{const r=await fetch(`https://eonet.gsfc.nasa.gov/api/v3/events?category=wildfires&status=open&days=${d}&limit=1000`);if(!r.ok)throw 0;j=(await r.json()).events}
-catch(e){live=false;j=await (await fetch('eonet_snapshot.json')).json()}
-EV=j.map(norm).filter(Boolean);$('status').innerHTML=live?`Live NASA EONET data, ${EV.length} open events, fetched ${new Date().toLocaleTimeString()}.`:'<b style="color:var(--warn)">Showing a saved snapshot (Dec 2026)</b> because the live NASA feed could not be reached.';render()}
-const dist=(a,b,c,d)=>{const R=6371,p=Math.PI/180,x=(c-a)*p,y=(d-b)*p;const h=Math.sin(x/2)**2+Math.cos(a*p)*Math.cos(c*p)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
-function render(){let e=EV.slice();const t=$('type').value,q=$('q').value.toLowerCase();if(t=='wild')e=e.filter(x=>!x.rx);if(t=='rx')e=e.filter(x=>x.rx);if(q)e=e.filter(x=>x.title.toLowerCase().includes(q));
-if(me){e.forEach(x=>x.km=dist(me[0],me[1],x.lat,x.lon));e.sort((a,b)=>a.km-b.km)}else e.sort((a,b)=>(b.acres||0)-(a.acres||0));
-layer.clearLayers();markers={};e.forEach(x=>{const m=L.circleMarker([x.lat,x.lon],{radius:x.acres?Math.min(16,4+Math.log10(x.acres+1)*3):5,color:x.rx?'#4ad295':'#ff5d6c',fillOpacity:.6,weight:1}).addTo(layer).bindPopup(`<b>${x.title}</b><br>${x.acres?x.acres.toLocaleString()+' acres<br>':''}Reported ${x.date.slice(0,10)}<br><a href="${x.src}" target="_blank" rel="noopener">Source</a>`);markers[x.id]=m});
-if(me)L.circleMarker(me,{radius:7,color:'#5ab0ff',fillOpacity:1}).addTo(layer);
-const acres=e.reduce((s,x)=>s+(x.acres||0),0);
-$('stats').innerHTML=[['Events shown',e.length],['Wildfires',e.filter(x=>!x.rx).length],['Prescribed burns',e.filter(x=>x.rx).length],['Acres reported',Math.round(acres).toLocaleString()]].map(a=>`<div class="card stat"><b>${a[1]}</b><span>${a[0]}</span></div>`).join('');
-$('list').innerHTML=e.slice(0,200).map(x=>`<div data-id="${x.id}"><b>${x.title}</b><br><small>${x.rx?'Prescribed burn':'Wildfire'} | ${x.date.slice(0,10)}${x.acres?' | '+Math.round(x.acres).toLocaleString()+' acres':''}${x.km!=null?' | '+Math.round(x.km)+' km away':''}</small></div>`).join('')||'<div>No events match.</div>';
-document.querySelectorAll('#list div[data-id]').forEach(d=>d.onclick=()=>{const m=markers[d.dataset.id];map.setView(m.getLatLng(),9);m.openPopup()})}
-$('near').onclick=()=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{me=[p.coords.latitude,p.coords.longitude];render();map.setView(me,6)},()=>alert('Location permission was denied.')):alert('Location is not available in this browser.');
-['days'].forEach(i=>$(i).onchange=load);['type','q'].forEach(i=>$(i).oninput=render);$('go').onclick=load;load();
-</script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Wildfire intelligence from NASA FIRMS VIIRS detections and NASA EONET incidents. Public data, no API key, drawn in the browser.">
+<title>Wildfire Intelligence — NASA FIRMS &amp; EONET</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="favicon.ico">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#map">Skip to map</a>
+<div class="shell">
+  <header class="mast">
+    <div class="mast-copy">
+      <p class="eyebrow">NASA open data · FIRMS VIIRS · EONET</p>
+      <h1>Wildfire Intelligence</h1>
+      <p class="dek">Satellite hot pixels and reported incidents, read from public feeds in your browser. Not an emergency alert.</p>
+    </div>
+    <div class="mast-side">
+      <p id="status" class="status" role="status">Loading NASA EONET…</p>
+      <div class="mast-actions">
+        <button type="button" id="near" class="ghost">Fires near me</button>
+        <button type="button" id="go" class="solid">Refresh</button>
+      </div>
+    </div>
+  </header>
+
+  <section id="kpis" class="kpis" aria-label="Summary">
+    <p class="kpi-wait">Waiting for NASA data…</p>
+  </section>
+
+  <div class="workspace">
+      <form id="filters" class="filters">
+        <label class="span-2" for="q">Search incidents
+          <input id="q" type="search" placeholder="Name, county, or region" autocomplete="off">
+        </label>
+        <div class="filter-grid">
+          <label for="days">EONET window
+            <select id="days">
+              <option value="7">Last 7 days</option>
+              <option value="30" selected>Last 30 days</option>
+              <option value="90">Last 90 days</option>
+            </select>
+          </label>
+          <label for="type">Incident kind
+            <select id="type">
+              <option value="all">All incidents</option>
+              <option value="wild">Wildfires</option>
+              <option value="rx">Prescribed</option>
+            </select>
+          </label>
+          <label class="span-2" for="region" title="Parsed from the text after the last comma in the incident title">Region
+            <select id="region"><option value="">All regions</option></select>
+          </label>
+          <div class="span-2">
+            <span class="field-label" id="sourceLabel">Source</span>
+            <div class="segment" id="sourceSwitch" role="group" aria-labelledby="sourceLabel">
+              <button type="button" data-source="all" aria-pressed="true">All</button>
+              <button type="button" data-source="eonet" aria-pressed="false">EONET</button>
+              <button type="button" data-source="firms" aria-pressed="false">FIRMS</button>
+            </div>
+          </div>
+          <label for="hotAge">Detection age
+            <select id="hotAge">
+              <option value="6">Last 6 hours</option>
+              <option value="24" selected>Last 24 hours</option>
+              <option value="72">Last 3 days</option>
+            </select>
+          </label>
+          <label class="checkline" for="hot">
+            <input id="hot" type="checkbox" checked>
+            <span>Satellite detections (no key)</span>
+          </label>
+        </div>
+        <details class="advanced">
+          <summary>More filters</summary>
+          <p class="hint">Regions come from the incident title. Detections follow the map view. Size bands only group the reported acre figure.</p>
+          <div class="filter-grid">
+            <label for="size">Reported size
+              <select id="size">
+                <option value="">All sizes</option>
+                <option value="lt1000">Under 1,000 acres</option>
+                <option value="1k">1,000 to 4,999 acres</option>
+                <option value="5k">5,000 to 19,999 acres</option>
+                <option value="20k">20,000 acres and up</option>
+                <option value="unknown">Size not reported</option>
+              </select>
+            </label>
+            <label for="dateFrom">Reported on or after
+              <input id="dateFrom" type="date">
+            </label>
+            <label for="confidence">Detection confidence
+              <select id="confidence">
+                <option value="all">All classes</option>
+                <option value="high">High only</option>
+                <option value="nominal">Nominal only</option>
+                <option value="low">Low only</option>
+                <option value="nominal-high">Nominal and high</option>
+              </select>
+            </label>
+            <label for="minFrp">Minimum FRP
+              <select id="minFrp">
+                <option value="0">Any</option>
+                <option value="2">2 MW and up</option>
+                <option value="8">8 MW and up</option>
+                <option value="20">20 MW and up</option>
+                <option value="50">50 MW and up</option>
+                <option value="150">150 MW and up</option>
+              </select>
+            </label>
+            <label class="span-2" for="sort">Sort incidents
+              <select id="sort">
+                <option value="newest" selected>Newest report</option>
+                <option value="size">Largest reported size</option>
+                <option value="name">Name</option>
+                <option value="near">Nearest to me</option>
+              </select>
+            </label>
+          </div>
+        </details>
+        <button type="button" id="clearFilters" class="text-btn">Clear filters</button>
+      </form>
+    <aside class="sidebar" aria-label="Incidents and detections">
+      <div class="list-wrap">
+        <div class="list-head">
+          <div class="segment" role="tablist" aria-label="List">
+            <button type="button" id="tabEvents" role="tab" aria-selected="true" aria-controls="list">Incidents</button>
+            <button type="button" id="tabHots" role="tab" aria-selected="false" aria-controls="list">Detections</button>
+          </div>
+          <p id="listMeta" class="list-meta">Loading…</p>
+        </div>
+        <div id="list" class="list" role="tabpanel" aria-labelledby="tabEvents"></div>
+      </div>
+    </aside>
+
+    <div class="map-wrap">
+      <div class="map-stage">
+        <div id="map" tabindex="-1" role="application" aria-label="Map of NASA EONET incidents and VIIRS fire detections"></div>
+        <div class="map-toolbar">
+          <div class="segment" id="basemapSwitch" role="group" aria-label="Basemap">
+            <button type="button" data-base="night" aria-pressed="true">Night</button>
+            <button type="button" data-base="streets" aria-pressed="false">Streets</button>
+            <button type="button" data-base="satellite" aria-pressed="false">Satellite</button>
+          </div>
+          <button type="button" id="frameEvents" class="ghost">Frame incidents</button>
+        </div>
+        <details id="legend" class="legend" open>
+          <summary>Intensity scale</summary>
+          <div id="legendRamp" class="ramp"></div>
+          <p id="legendCaption">Color is fire radiative power. Larger marks are stronger. Fainter marks are lower confidence.</p>
+          <p><i class="swatch ring wild" aria-hidden="true"></i> Wildfire incident</p>
+          <p><i class="swatch ring rx" aria-hidden="true"></i> Prescribed burn</p>
+        </details>
+      </div>
+      <section id="detail" class="detail is-empty" aria-label="Selected record" tabindex="-1">
+        <p class="eyebrow">Selection</p>
+        <h2>Nothing selected</h2>
+        <p class="plain">Choose an incident or a detection. Every figure in this panel is copied from the NASA record.</p>
+      </section>
+      <p id="hotState" class="hot-state" aria-live="polite">Waiting for the map…</p>
+    </div>
+  </div>
+</div>
+
+<section id="method" class="method">
+  <div class="method-inner">
+    <p class="eyebrow">Methodology</p>
+    <h2>What the map is reading</h2>
+    <div class="method-grid">
+      <article>
+        <h3>Reported incidents</h3>
+        <p>NASA EONET open events in the wildfires category. The page asks for up to 1,000 events in the window you pick. Each marker is the latest point geometry. Polygons are skipped. The size is the magnitude on that point, shown in acres when the record says acres. If the live feed does not answer, the page loads <code>eonet_snapshot.json</code> and says so. It does not invent a fetch time for the file; it shows the latest geometry date inside it.</p>
+      </article>
+      <article>
+        <h3>Satellite detections</h3>
+        <p>VIIRS thermal hotspots from NASA FIRMS near-real-time data, read from the public ArcGIS feature service the National Interagency Fire Center publishes. No API key. The summary count and the peak fire radiative power are aggregates for the current map view and filters. The dots are the strongest detections in that view, capped so the browser stays responsive. The status line states the count, the newest <code>hours_old</code>, and how many dots were drawn. A hot pixel is not a confirmed fire.</p>
+      </article>
+      <article>
+        <h3>Color, confidence, time</h3>
+        <p>Dot color and size follow fire radiative power. Confidence changes opacity: high is nearly solid, low is faint. Low-confidence pixels stay on the map unless you filter them out. Incident rings are separate from pixels. Ember is a wildfire title; sage is a title that contains “Prescribed” or “RX”. EONET still files those under wildfires. Acquisition time is <code>acq_time</code>. <code>hours_old</code> is the service’s integer age. <code>esritimeutc</code> is shown only as a raw field, with the measured gap from <code>acq_time</code>, because the two clocks do not match.</p>
+      </article>
+      <article>
+        <h3>Names, place, and privacy</h3>
+        <p>County and region are split on commas in the incident title. That is a reading aid, not a boundary. Detections are not given a place name they do not have. “Fires near me” uses the browser’s location only to sort and frame. The coordinate is not sent to this project. There is no account. For safety information, use your local fire authority. This page can lag the sensors and the agencies.</p>
+      </article>
+    </div>
+    <ul class="method-links">
+      <li><a href="https://eonet.gsfc.nasa.gov/" target="_blank" rel="noopener noreferrer">NASA EONET</a></li>
+      <li><a href="https://firms.modaps.eosdis.nasa.gov/" target="_blank" rel="noopener noreferrer">NASA FIRMS</a></li>
+      <li><a href="https://services9.arcgis.com/RHVPKKiFTONKtxq3/arcgis/rest/services/Satellite_VIIRS_Thermal_Hotspots_and_Fire_Activity/FeatureServer" target="_blank" rel="noopener noreferrer">NIFC VIIRS feature service</a></li>
+      <li><a href="https://github.com/Kulraj69/nasa-wildfire-map" target="_blank" rel="noopener noreferrer">Source code</a></li>
+    </ul>
+  </div>
+</section>
+<footer class="colophon">
+  <p>Data: NASA EONET v3 and NASA FIRMS VIIRS near-real-time detections, via the public NIFC ArcGIS service. No API key is used. Basemap tiles are Esri Dark Gray, OpenStreetMap, or Esri imagery, depending on the control on the map. Map library: Leaflet 1.9.4, stored in <code>vendor/</code> with this site.</p>
+</footer>
+<div id="toast" class="toast" role="status" hidden></div>
+<p id="selectionAnnouncer" class="sr-only" aria-live="polite"></p>
+<noscript>
+  <p class="noscript">This page needs JavaScript to query NASA EONET and the VIIRS service. The saved snapshot is the file eonet_snapshot.json next to this page.</p>
+</noscript>
+<script id="wildfire-config" type="application/json">
+{
+  "firmsQuery": "https://services9.arcgis.com/RHVPKKiFTONKtxq3/arcgis/rest/services/Satellite_VIIRS_Thermal_Hotspots_and_Fire_Activity/FeatureServer/0/query",
+  "eonet": "https://eonet.gsfc.nasa.gov/api/v3/events",
+  "snapshot": "eonet_snapshot.json"
+}
+</script>
+<script src="vendor/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

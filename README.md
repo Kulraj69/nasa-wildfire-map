@@ -6,13 +6,13 @@ The live page pulls open wildfire events from NASA EONET in your browser, with a
 
 Interactive Leaflet map (`docs/index.html`) of active wildfires from NASA open data.
 
-With no key at all the live page still works: EONET events as markers, plus an optional keyless satellite layer (NASA GIBS GOES ABI fire temperature). That layer is ordinary image tiles, no key, but it marks hot pixels from a geostationary satellite rather than individual fires, it covers the Americas (GOES-East) or the Pacific (GOES-West), and large areas of it are empty when nothing is hot. A FIRMS detection list still needs `FIRMS_MAP_KEY`.
+With no key at all the live page shows real satellite fire detections: individual VIIRS hotspots from NASA FIRMS near-real-time data, read from the public ArcGIS feature service that the National Interagency Fire Center publishes (`services9.arcgis.com`, CORS open, no key, no server). The page queries the current map view for the chosen age window, draws each detection with its time, confidence and fire radiative power, and degrades to an on-page notice if the service is unreachable. Detections are hot pixels, not confirmed fires. The keyed FIRMS CSV/API route with `FIRMS_MAP_KEY` is still supported by `wildfire_map.py` for the offline map.
 
 | Mode | Source | Needs |
 |---|---|---|
 | Heatmap (preferred) | NASA FIRMS VIIRS SNPP near-real-time detections, nominal + high confidence, weighted by fire radiative power | free `FIRMS_MAP_KEY` |
 | Markers (fallback) | NASA EONET open wildfire events | nothing |
-| Satellite fire temperature (keyless) | NASA GIBS GOES ABI fire temperature tiles, in the live page | nothing |
+| Satellite fire detections (keyless) | NASA FIRMS VIIRS near-real-time hotspots, queried from the public NIFC ArcGIS feature service | nothing |
 
 ## Run
 

@@ -20,6 +20,8 @@ def test_page_has_keyless_satellite_layer():
     assert "GOES-${sat}_ABI_FireTemp" in html
     assert "gibsPane" in html
     assert "Satellite fire layer (no key)" in html
+    # Off by default: the product paints a grey field over the basemap.
+    assert 'id="gibs" checked' not in html
 
 
 def test_satellite_layer_needs_no_key():

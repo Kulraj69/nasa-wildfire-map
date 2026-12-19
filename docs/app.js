@@ -677,6 +677,8 @@ function hotSuccessMessage(meta, query) {
   return countText + ", last " + meta.age + " h." + newest + drawn + echo + source;
 }
 
+let hotSlowTimer = 0;
+
 async function loadHot() {
   const seq = ++hotSeq;
   const ageFallback = allowedNumber($("hotAge").value, HOT_AGES, DEFAULT_HOT_AGE);
@@ -696,6 +698,12 @@ async function loadHot() {
   const envelope = viewEnvelope();
   const draw = hotLayerVisible();
   setHotState("Loading satellite detections for this view…");
+  window.clearTimeout(hotSlowTimer);
+  hotSlowTimer = window.setTimeout(function () {
+    if (state.hotMeta.status === "loading" || state.hotMeta.status === "refreshing") {
+      setHotState("Satellite detections are slow to answer. The map and reported incidents above are already live.", true);
+    }
+  }, 8000);
   if (state.hotMeta.status === "ok" || state.hotMeta.status === "refreshing") {
     state.hotMeta = Object.assign({}, state.hotMeta, { status: "refreshing", age: query.age });
   } else {

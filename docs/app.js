@@ -699,8 +699,11 @@ async function loadHot() {
   const draw = hotLayerVisible();
   setHotState("Loading satellite detections for this view…");
   window.clearTimeout(hotSlowTimer);
+  state.hotMeta = Object.assign({}, state.hotMeta, { slow: false });
   hotSlowTimer = window.setTimeout(function () {
     if (state.hotMeta.status === "loading" || state.hotMeta.status === "refreshing") {
+      state.hotMeta = Object.assign({}, state.hotMeta, { slow: true });
+      renderKpis();
       setHotState("Satellite detections are slow to answer. The map and reported incidents above are already live.", true);
     }
   }, 8000);
@@ -1284,7 +1287,10 @@ function kpiHots() {
     return `<article class="kpi"><p class="kpi-value">—</p><p class="kpi-label">Detections in view</p><p class="kpi-note">The VIIRS service did not answer. ${esc(hot.error || "")}</p></article>`;
   }
   if (hot.status !== "ok" && hot.status !== "refreshing") {
-    return '<article class="kpi"><p class="kpi-value">…</p><p class="kpi-label">Detections in view</p><p class="kpi-note">Asking the VIIRS service for this map view.</p></article>';
+    const note = hot.slow
+      ? "Satellite detections are slow to answer. The map and incidents are already live."
+      : "Asking the VIIRS service for this map view.";
+    return `<article class="kpi"><p class="kpi-value">…</p><p class="kpi-label">Detections in view</p><p class="kpi-note">${note}</p></article>`;
   }
   const count = hot.count == null ? "—" : formatInt(hot.count);
   const updating = hot.status === "refreshing" ? " Updating this view." : "";
@@ -1309,7 +1315,10 @@ function kpiPeak() {
   if (hot.status === "ok" || hot.status === "refreshing") {
     return '<article class="kpi"><p class="kpi-value">—</p><p class="kpi-label">Peak FRP in view</p><p class="kpi-note">No fire radiative power in this view.</p></article>';
   }
-  return '<article class="kpi"><p class="kpi-value">…</p><p class="kpi-label">Peak FRP in view</p><p class="kpi-note">Waiting for the VIIRS aggregate.</p></article>';
+  const note = hot.slow
+    ? "Satellite detections are slow to answer. The map and incidents are already live."
+    : "Waiting for the VIIRS aggregate.";
+  return `<article class="kpi"><p class="kpi-value">…</p><p class="kpi-label">Peak FRP in view</p><p class="kpi-note">${note}</p></article>`;
 }
 
 function kpiRegions(regions) {
